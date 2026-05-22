@@ -5,6 +5,7 @@ use glutin::prelude::*;
 use glutin::surface::{Surface, WindowSurface};
 use glutin_winit::GlWindow;
 use imgui_winit_support::{HiDpiMode, WinitPlatform};
+use std::time::Instant;
 use winit::event_loop::ActiveEventLoop;
 use winit::raw_window_handle::HasWindowHandle;
 use winit::window::{Window, WindowAttributes};
@@ -16,6 +17,7 @@ pub struct RenderContext {
     pub imgui: imgui::Context,
     pub platform: WinitPlatform,
     pub renderer: imgui_glow_renderer::AutoRenderer,
+    last_frame: Instant,
 }
 
 impl RenderContext {
@@ -62,13 +64,13 @@ impl RenderContext {
 
         let gl_context = gl_context.make_current(&gl_surface).unwrap();
 
-        let gl = unsafe {
-            glow::Context::from_loader_function_cstr(|s| gl_display.get_proc_address(s))
-        };
+        let gl =
+            unsafe { glow::Context::from_loader_function_cstr(|s| gl_display.get_proc_address(s)) };
 
         let mut imgui = imgui::Context::create();
         imgui.set_ini_filename(None);
-        imgui.style_mut().use_dark_colors();
+        imgui.io_mut().key_repeat_delay = 0.5;
+        imgui.io_mut().key_repeat_rate = 0.05;
 
         let mut platform = WinitPlatform::new(&mut imgui);
         platform.attach_window(imgui.io_mut(), &window, HiDpiMode::Default);
@@ -82,10 +84,17 @@ impl RenderContext {
             imgui,
             platform,
             renderer,
+            last_frame: Instant::now(),
         }
     }
 
     pub fn draw<F: FnOnce(&imgui::Ui)>(&mut self, f: F) {
+        let now = Instant::now();
+        self.imgui
+            .io_mut()
+            .update_delta_time(now.saturating_duration_since(self.last_frame));
+        self.last_frame = now;
+
         self.platform
             .prepare_frame(self.imgui.io_mut(), &self.window)
             .unwrap();

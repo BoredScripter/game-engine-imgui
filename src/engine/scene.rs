@@ -21,11 +21,11 @@ impl Scene {
         self.entities.get(index)
     }
 
-    pub fn entities(&self) -> impl Iterator<Item = &Entity> {
-        self.entities.iter()
+    pub fn get_entity_mut(&mut self, index: usize) -> Option<&mut Entity> {
+        self.entities.get_mut(index)
     }
 
-    pub fn entities_mut(&mut self) -> impl Iterator<Item = &mut Entity> {
-        self.entities.iter_mut()
+    pub fn entities(&self) -> impl Iterator<Item = &Entity> {
+        self.entities.iter()
     }
 }

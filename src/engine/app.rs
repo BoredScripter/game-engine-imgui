@@ -1,16 +1,20 @@
 use crate::engine::entity::{Entity, Vec2};
 use crate::engine::renderer::RenderContext;
 use crate::engine::scene::Scene;
+use crate::engine::ui::inspector_panel;
 use crate::engine::ui::scene_panel;
+use std::collections::HashSet;
 use winit::application::ApplicationHandler;
-use winit::event::WindowEvent;
+use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::keyboard::PhysicalKey;
 use winit::window::WindowId;
 
 pub struct EngineApp {
     context: Option<RenderContext>,
     scene: Scene,
     selected_entity: Option<usize>,
+    held_keys: HashSet<PhysicalKey>,
 }
 
 impl EngineApp {
@@ -22,6 +26,33 @@ impl EngineApp {
             context: None,
             scene,
             selected_entity: None,
+            held_keys: HashSet::new(),
+        }
+    }
+
+    fn should_forward_to_imgui(&mut self, event: &WindowEvent) -> bool {
+        match event {
+            WindowEvent::KeyboardInput { event, .. } => {
+                let key = event.physical_key.clone();
+                match event.state {
+                    ElementState::Pressed => {
+                        if event.repeat || self.held_keys.contains(&key) {
+                            return false;
+                        }
+                        self.held_keys.insert(key);
+                        true
+                    }
+                    ElementState::Released => {
+                        self.held_keys.remove(&key);
+                        true
+                    }
+                }
+            }
+            WindowEvent::Focused(false) => {
+                self.held_keys.clear();
+                true
+            }
+            _ => true,
         }
     }
 }
@@ -32,29 +63,33 @@ impl ApplicationHandler for EngineApp {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        let should_forward = self.should_forward_to_imgui(&event);
         let ctx = match self.context.as_mut() {
             Some(c) => c,
             None => return,
         };
 
-        ctx.platform.handle_event::<()>(
-            ctx.imgui.io_mut(),
-            &ctx.window,
-            &winit::event::Event::WindowEvent {
-                window_id: ctx.window.id(),
-                event: event.clone(),
-            },
-        );
+        if should_forward {
+            ctx.platform.handle_event::<()>(
+                ctx.imgui.io_mut(),
+                &ctx.window,
+                &winit::event::Event::WindowEvent {
+                    window_id: ctx.window.id(),
+                    event: event.clone(),
+                },
+            );
+        }
 
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::RedrawRequested => {
                 ctx.draw(|ui| {
                     scene_panel::draw(ui, &mut self.scene, &mut self.selected_entity);
+                    inspector_panel::draw(ui, &mut self.scene, &self.selected_entity);
                 });
                 ctx.window.request_redraw();
             }
-            _ => ctx.window.request_redraw(),
+            _ => {},
         }
     }
 }
